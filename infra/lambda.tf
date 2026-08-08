@@ -57,7 +57,7 @@ resource "aws_lambda_function" "api" {
   function_name    = "${var.project_name}-api"
   role             = aws_iam_role.lambda_exec.arn
   handler          = "dist/handlers/api.handler"
-  runtime          = "nodejs20.x"
+  runtime          = "nodejs22.x"
   filename         = local.lambda_zip_path
   source_code_hash = filebase64sha256(local.lambda_zip_path)
   timeout          = 15
@@ -72,7 +72,7 @@ resource "aws_lambda_function" "daily_notifier" {
   function_name    = "${var.project_name}-daily-notifier"
   role             = aws_iam_role.lambda_exec.arn
   handler          = "dist/handlers/dailyNotifier.handler"
-  runtime          = "nodejs20.x"
+  runtime          = "nodejs22.x"
   filename         = local.lambda_zip_path
   source_code_hash = filebase64sha256(local.lambda_zip_path)
   timeout          = 60
