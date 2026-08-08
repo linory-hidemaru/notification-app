@@ -1,0 +1,138 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { api } from "../api/client";
+import { CATEGORY_LABELS, Category, EventRecord, RECURRENCE_LABELS, RecurrenceType } from "../types";
+import { formatRecurrence } from "../utils/recurrence";
+
+export default function EventListPage() {
+  const [events, setEvents] = useState<EventRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [categoryFilter, setCategoryFilter] = useState<Category | "">("");
+  const [recurrenceFilter, setRecurrenceFilter] = useState<RecurrenceType | "">("");
+  const [enabledOnly, setEnabledOnly] = useState(false);
+
+  async function load() {
+    setLoading(true);
+    setError(null);
+    try {
+      setEvents(await api.listEvents());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const filtered = useMemo(
+    () =>
+      events.filter((e) => {
+        if (categoryFilter && e.category !== categoryFilter) return false;
+        if (recurrenceFilter && e.recurrence_type !== recurrenceFilter) return false;
+        if (enabledOnly && !e.enabled) return false;
+        return true;
+      }),
+    [events, categoryFilter, recurrenceFilter, enabledOnly]
+  );
+
+  async function handleDelete(event: EventRecord) {
+    if (!window.confirm(`「${event.title}」を削除しますか？`)) return;
+    await api.deleteEvent(event.event_id);
+    load();
+  }
+
+  return (
+    <div>
+      <div className="page-header">
+        <h1>イベント一覧</h1>
+        <Link to="/events/new" className="btn btn-primary">
+          + 新規イベント
+        </Link>
+      </div>
+
+      <div className="filter-bar">
+        <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value as Category | "")}>
+          <option value="">カテゴリ: すべて</option>
+          {Object.entries(CATEGORY_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <select
+          value={recurrenceFilter}
+          onChange={(e) => setRecurrenceFilter(e.target.value as RecurrenceType | "")}
+        >
+          <option value="">繰り返し: すべて</option>
+          {Object.entries(RECURRENCE_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <label className="checkbox-label">
+          <input
+            type="checkbox"
+            checked={enabledOnly}
+            onChange={(e) => setEnabledOnly(e.target.checked)}
+          />
+          有効のみ
+        </label>
+      </div>
+
+      {error && <p className="error-text">{error}</p>}
+      {loading ? (
+        <p>読み込み中...</p>
+      ) : (
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>タイトル</th>
+                <th>カテゴリ</th>
+                <th>繰り返し</th>
+                <th>状態</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((event) => (
+                <tr key={event.event_id} data-label={event.title}>
+                  <td data-th="ID">
+                    <span className="mono">{event.event_id}</span>
+                  </td>
+                  <td data-th="タイトル">{event.title}</td>
+                  <td data-th="カテゴリ">{CATEGORY_LABELS[event.category]}</td>
+                  <td data-th="繰り返し">{formatRecurrence(event)}</td>
+                  <td data-th="状態">
+                    <span className={`badge ${event.enabled ? "badge-success" : "badge-muted"}`}>
+                      {event.enabled ? "有効" : "無効"}
+                    </span>
+                  </td>
+                  <td data-th="操作">
+                    <Link to={`/events/${event.event_id}`}>編集</Link>{" "}
+                    <button className="link-button" onClick={() => handleDelete(event)}>
+                      削除
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="empty-row">
+                    イベントがありません
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

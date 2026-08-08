@@ -1,0 +1,20 @@
+function handler(event) {
+  var request = event.request;
+  var headers = request.headers;
+  var expected = "Basic ${basic_auth_token}";
+
+  if (
+    typeof headers.authorization === "undefined" ||
+    headers.authorization.value !== expected
+  ) {
+    return {
+      statusCode: 401,
+      statusDescription: "Unauthorized",
+      headers: {
+        "www-authenticate": { value: 'Basic realm="notification-app"' }
+      }
+    };
+  }
+
+  return request;
+}

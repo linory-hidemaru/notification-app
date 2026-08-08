@@ -1,0 +1,33 @@
+{
+  "name": "notification-app-backend",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "dev": "tsx watch src/cli/server.ts",
+    "init-tables": "tsx src/cli/initTables.ts",
+    "notify:local": "tsx src/cli/notifyLocal.ts",
+    "build": "tsc -p tsconfig.json",
+    "package": "npm run build && npm prune --omit=dev && rm -f dist-lambda.zip && zip -r dist-lambda.zip dist node_modules package.json",
+    "start": "node dist/cli/server.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.600.0",
+    "@aws-sdk/lib-dynamodb": "^3.600.0",
+    "cors": "^2.8.5",
+    "express": "^4.19.2",
+    "serverless-http": "^3.2.0",
+    "ulid": "^2.3.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^4.17.21",
+    "@types/node": "^20.14.9",
+    "tsx": "^4.16.2",
+    "typescript": "^5.5.3"
+  }
+}

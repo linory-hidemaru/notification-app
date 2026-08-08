@@ -1,0 +1,66 @@
+services:
+  dynamodb-local:
+    image: amazon/dynamodb-local:latest
+    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-inMemory"]
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:8000/"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  dynamodb-admin:
+    image: aaronshaf/dynamodb-admin:latest
+    environment:
+      DYNAMO_ENDPOINT: "http://dynamodb-local:8000"
+      AWS_REGION: "ap-northeast-1"
+      AWS_ACCESS_KEY_ID: "local"
+      AWS_SECRET_ACCESS_KEY: "local"
+    ports:
+      - "8001:8001"
+    depends_on:
+      dynamodb-local:
+        condition: service_healthy
+
+  table-init:
+    build: ./backend
+    command: ["npm", "run", "init-tables"]
+    environment: &backend-env
+      DYNAMODB_ENDPOINT: "http://dynamodb-local:8000"
+      AWS_REGION: "ap-northeast-1"
+      AWS_ACCESS_KEY_ID: "local"
+      AWS_SECRET_ACCESS_KEY: "local"
+      EVENTS_TABLE: "Events"
+      CHANNELS_TABLE: "Channels"
+      SEND_LOGS_TABLE: "SendLogs"
+      COUNTERS_TABLE: "Counters"
+    depends_on:
+      dynamodb-local:
+        condition: service_healthy
+
+  backend:
+    build: ./backend
+    environment:
+      <<: *backend-env
+      PORT: "3000"
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./backend/src:/app/src
+    depends_on:
+      table-init:
+        condition: service_completed_successfully
+
+  frontend:
+    build: ./frontend
+    environment:
+      VITE_API_BASE_URL: "http://localhost:3000"
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/index.html:/app/index.html
+    depends_on:
+      - backend
