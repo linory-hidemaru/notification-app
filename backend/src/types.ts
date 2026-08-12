@@ -6,7 +6,7 @@ export type Category =
   | "schedule"
   | "other";
 
-export type RecurrenceType = "ONCE" | "YEARLY" | "MONTHLY" | "WEEKLY";
+export type RecurrenceType = "ONCE" | "YEARLY" | "MONTHLY" | "WEEKLY" | "EVERY_N_MONTHS";
 
 export interface OnceConfig {
   date: string; // YYYY-MM-DD
@@ -25,7 +25,17 @@ export interface WeeklyConfig {
   weekday: number; // 0=Sunday ... 6=Saturday
 }
 
-export type RecurrenceConfig = OnceConfig | YearlyConfig | MonthlyConfig | WeeklyConfig;
+export interface EveryNMonthsConfig {
+  start_date: string; // YYYY-MM-DD, 起算日（この日の"日"を毎回使う）
+  interval_months: number; // 何ヶ月毎か（例: 4）
+}
+
+export type RecurrenceConfig =
+  | OnceConfig
+  | YearlyConfig
+  | MonthlyConfig
+  | WeeklyConfig
+  | EveryNMonthsConfig;
 
 export type MentionType = "NONE" | "CHANNEL" | "HERE" | "USER";
 

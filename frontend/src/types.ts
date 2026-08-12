@@ -15,13 +15,14 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   other: "その他",
 };
 
-export type RecurrenceType = "ONCE" | "YEARLY" | "MONTHLY" | "WEEKLY";
+export type RecurrenceType = "ONCE" | "YEARLY" | "MONTHLY" | "WEEKLY" | "EVERY_N_MONTHS";
 
 export const RECURRENCE_LABELS: Record<RecurrenceType, string> = {
   ONCE: "単発",
   YEARLY: "毎年",
   MONTHLY: "毎月",
   WEEKLY: "毎週",
+  EVERY_N_MONTHS: "指定間隔（Nヶ月毎）",
 };
 
 export const WEEKDAY_LABELS = ["日", "月", "火", "水", "木", "金", "土"];
@@ -39,8 +40,17 @@ export interface MonthlyConfig {
 export interface WeeklyConfig {
   weekday: number;
 }
+export interface EveryNMonthsConfig {
+  start_date: string;
+  interval_months: number;
+}
 
-export type RecurrenceConfig = OnceConfig | YearlyConfig | MonthlyConfig | WeeklyConfig;
+export type RecurrenceConfig =
+  | OnceConfig
+  | YearlyConfig
+  | MonthlyConfig
+  | WeeklyConfig
+  | EveryNMonthsConfig;
 
 export type MentionType = "NONE" | "CHANNEL" | "HERE" | "USER";
 

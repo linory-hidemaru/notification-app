@@ -9,7 +9,13 @@ export const categorySchema = z.enum([
   "other",
 ]);
 
-export const recurrenceTypeSchema = z.enum(["ONCE", "YEARLY", "MONTHLY", "WEEKLY"]);
+export const recurrenceTypeSchema = z.enum([
+  "ONCE",
+  "YEARLY",
+  "MONTHLY",
+  "WEEKLY",
+  "EVERY_N_MONTHS",
+]);
 
 export const mentionTypeSchema = z.enum(["NONE", "CHANNEL", "HERE", "USER"]);
 
@@ -23,6 +29,10 @@ export const recurrenceConfigSchema = z.union([
     day: z.union([z.number().int().min(1).max(31), z.literal("LAST")]),
   }),
   z.object({ weekday: z.number().int().min(0).max(6) }),
+  z.object({
+    start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "start_date must be YYYY-MM-DD"),
+    interval_months: z.number().int().min(2).max(60),
+  }),
 ]);
 
 export const eventInputSchema = z
@@ -46,6 +56,7 @@ export const eventInputSchema = z
       YEARLY: "month",
       MONTHLY: "day",
       WEEKLY: "weekday",
+      EVERY_N_MONTHS: "interval_months",
     };
     const requiredKey = requiredKeyByType[data.recurrence_type];
     if (requiredKey && !(requiredKey in config)) {

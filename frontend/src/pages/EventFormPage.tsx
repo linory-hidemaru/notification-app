@@ -36,6 +36,8 @@ export default function EventFormPage() {
   const [yearlyDay, setYearlyDay] = useState(1);
   const [monthlyDay, setMonthlyDay] = useState<string>("1");
   const [weekday, setWeekday] = useState(0);
+  const [intervalStartDate, setIntervalStartDate] = useState("");
+  const [intervalMonths, setIntervalMonths] = useState(4);
   const [notifyOffsetDays, setNotifyOffsetDays] = useState(0);
   const [slackMessage, setSlackMessage] = useState("");
   const [mentionType, setMentionType] = useState<MentionType>("NONE");
@@ -62,7 +64,7 @@ export default function EventFormPage() {
         setTitle(event.title);
         setCategory(event.category);
         setRecurrenceType(event.recurrence_type);
-        const config = event.recurrence_config as Record<string, unknown>;
+        const config = event.recurrence_config as unknown as Record<string, unknown>;
         if (event.recurrence_type === "ONCE") setOnceDate(String(config.date));
         if (event.recurrence_type === "YEARLY") {
           setYearlyMonth(Number(config.month));
@@ -70,6 +72,10 @@ export default function EventFormPage() {
         }
         if (event.recurrence_type === "MONTHLY") setMonthlyDay(String(config.day));
         if (event.recurrence_type === "WEEKLY") setWeekday(Number(config.weekday));
+        if (event.recurrence_type === "EVERY_N_MONTHS") {
+          setIntervalStartDate(String(config.start_date));
+          setIntervalMonths(Number(config.interval_months));
+        }
         setNotifyOffsetDays(event.notify_offset_days);
         setSlackMessage(event.slack_message || "");
         setMentionType(event.mention_type || "NONE");
@@ -93,6 +99,8 @@ export default function EventFormPage() {
         return { day: monthlyDay === "LAST" ? "LAST" : Number(monthlyDay) };
       case "WEEKLY":
         return { weekday };
+      case "EVERY_N_MONTHS":
+        return { start_date: intervalStartDate, interval_months: intervalMonths };
     }
   }
 
@@ -116,6 +124,10 @@ export default function EventFormPage() {
     }
     if (recurrenceType === "ONCE" && !onceDate) {
       setError("日付を入力してください");
+      return;
+    }
+    if (recurrenceType === "EVERY_N_MONTHS" && !intervalStartDate) {
+      setError("起算日を入力してください");
       return;
     }
     if (mentionType === "USER" && !mentionUserId.trim()) {
@@ -256,6 +268,31 @@ export default function EventFormPage() {
               ))}
             </select>
           </label>
+        )}
+        {recurrenceType === "EVERY_N_MONTHS" && (
+          <>
+            <label className="form-field">
+              起算日
+              <input
+                type="date"
+                value={intervalStartDate}
+                onChange={(e) => setIntervalStartDate(e.target.value)}
+              />
+            </label>
+            <label className="form-field">
+              間隔（ヶ月）
+              <input
+                type="number"
+                min={2}
+                max={60}
+                value={intervalMonths}
+                onChange={(e) => setIntervalMonths(Number(e.target.value))}
+              />
+              <span className="hint-text">
+                起算日を基準に{intervalMonths || "N"}ヶ月毎に通知します（例: 4ヶ月毎の教育費積立）
+              </span>
+            </label>
+          </>
         )}
 
         <label className="form-field">

@@ -1,5 +1,6 @@
 import {
   EventRecord,
+  EveryNMonthsConfig,
   MonthlyConfig,
   OnceConfig,
   RecurrenceConfig,
@@ -86,6 +87,27 @@ export function resolveNextOccurrence(
       const todayWeekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
       const delta = (weekday - todayWeekday + 7) % 7;
       return addDays(today, delta);
+    }
+    case "EVERY_N_MONTHS": {
+      const { start_date, interval_months } = config as EveryNMonthsConfig;
+      const { year: sy, month: sm, day: sd } = parseDateStr(start_date);
+
+      // start_dateからinterval_monthsごとの各回の日付を算出するヘルパー（0回目=start_date自身）。
+      const occurrenceAt = (n: number): string => {
+        const monthIndex0 = sm - 1 + n * interval_months;
+        const targetYear = sy + Math.floor(monthIndex0 / 12);
+        const targetMonth = ((monthIndex0 % 12) + 12) % 12 + 1;
+        return toDateStr(targetYear, targetMonth, Math.min(sd, daysInMonth(targetYear, targetMonth)));
+      };
+
+      const elapsedMonths = (year - sy) * 12 + (month - sm);
+      let n = Math.max(0, Math.floor(elapsedMonths / interval_months));
+      let candidate = occurrenceAt(n);
+      while (candidate < today) {
+        n += 1;
+        candidate = occurrenceAt(n);
+      }
+      return candidate;
     }
     default:
       throw new Error(`Unsupported recurrence_type: ${recurrenceType}`);
