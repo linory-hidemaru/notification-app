@@ -1,8 +1,35 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
-import { CATEGORY_LABELS, Category, EventRecord, RECURRENCE_LABELS, RecurrenceType } from "../types";
+import {
+  CATEGORY_LABELS,
+  Category,
+  EventRecord,
+  EveryNMonthsConfig,
+  RECURRENCE_LABELS,
+  RecurrenceType,
+} from "../types";
 import { formatRecurrence } from "../utils/recurrence";
+
+const RECURRENCE_ORDER: Record<RecurrenceType, number> = {
+  ONCE: 0,
+  WEEKLY: 1,
+  MONTHLY: 2,
+  EVERY_N_MONTHS: 3,
+  YEARLY: 4,
+};
+
+function compareEvents(a: EventRecord, b: EventRecord): number {
+  if (a.enabled !== b.enabled) return a.enabled ? -1 : 1;
+  const orderDiff = RECURRENCE_ORDER[a.recurrence_type] - RECURRENCE_ORDER[b.recurrence_type];
+  if (orderDiff !== 0) return orderDiff;
+  if (a.recurrence_type === "EVERY_N_MONTHS" && b.recurrence_type === "EVERY_N_MONTHS") {
+    const aInterval = (a.recurrence_config as EveryNMonthsConfig).interval_months;
+    const bInterval = (b.recurrence_config as EveryNMonthsConfig).interval_months;
+    return aInterval - bInterval;
+  }
+  return 0;
+}
 
 export default function EventListPage() {
   const [events, setEvents] = useState<EventRecord[]>([]);
@@ -30,12 +57,14 @@ export default function EventListPage() {
 
   const filtered = useMemo(
     () =>
-      events.filter((e) => {
-        if (categoryFilter && e.category !== categoryFilter) return false;
-        if (recurrenceFilter && e.recurrence_type !== recurrenceFilter) return false;
-        if (enabledOnly && !e.enabled) return false;
-        return true;
-      }),
+      events
+        .filter((e) => {
+          if (categoryFilter && e.category !== categoryFilter) return false;
+          if (recurrenceFilter && e.recurrence_type !== recurrenceFilter) return false;
+          if (enabledOnly && !e.enabled) return false;
+          return true;
+        })
+        .sort(compareEvents),
     [events, categoryFilter, recurrenceFilter, enabledOnly]
   );
 
