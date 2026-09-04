@@ -133,9 +133,13 @@ export default function EventListPage() {
               {filtered.map((event) => (
                 <tr key={event.event_id} data-label={event.title}>
                   <td data-th="ID">
-                    <span className="mono">{event.event_id}</span>
+                    <Link to={`/events/${event.event_id}`} className="mono">
+                      {event.event_id}
+                    </Link>
                   </td>
-                  <td data-th="タイトル">{event.title}</td>
+                  <td data-th="タイトル">
+                    <Link to={`/events/${event.event_id}`}>{event.title}</Link>
+                  </td>
                   <td data-th="カテゴリ">{CATEGORY_LABELS[event.category]}</td>
                   <td data-th="繰り返し">{formatRecurrence(event)}</td>
                   <td data-th="状態">
@@ -144,7 +148,7 @@ export default function EventListPage() {
                     </span>
                   </td>
                   <td data-th="操作">
-                    <Link to={`/events/${event.event_id}`}>編集</Link>{" "}
+                    <Link to={`/events/${event.event_id}/edit`}>編集</Link>{" "}
                     <button className="link-button" onClick={() => handleDelete(event)}>
                       削除
                     </button>
