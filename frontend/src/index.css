@@ -128,6 +128,28 @@ textarea {
   font-weight: 600;
 }
 
+.btn-small {
+  font-size: 12px;
+  padding: 3px 10px;
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.field-label-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+
 .link-button {
   background: none;
   border: none;

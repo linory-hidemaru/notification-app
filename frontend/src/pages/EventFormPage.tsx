@@ -23,6 +23,7 @@ export default function EventFormPage() {
   const navigate = useNavigate();
 
   const [channels, setChannels] = useState<ChannelRecord[]>([]);
+  const [channelsLoading, setChannelsLoading] = useState(false);
   const [logs, setLogs] = useState<SendLogRecord[]>([]);
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
@@ -49,6 +50,15 @@ export default function EventFormPage() {
   useEffect(() => {
     api.listChannels().then(setChannels);
   }, []);
+
+  async function reloadChannels() {
+    setChannelsLoading(true);
+    try {
+      setChannels(await api.listChannels());
+    } finally {
+      setChannelsLoading(false);
+    }
+  }
 
   useEffect(() => {
     if (!eventId) return;
@@ -343,7 +353,26 @@ export default function EventFormPage() {
         )}
 
         <div className="form-field form-field-full">
-          通知先チャンネル
+          <div className="field-label-row">
+            通知先チャンネル
+            <span className="field-label-actions">
+              <button
+                type="button"
+                className="btn btn-small"
+                onClick={() => window.open("/channels/new", "_blank")}
+              >
+                + 新規通知先を作成
+              </button>
+              <button
+                type="button"
+                className="btn btn-small"
+                onClick={reloadChannels}
+                disabled={channelsLoading}
+              >
+                {channelsLoading ? "再読込中..." : "一覧を再読込"}
+              </button>
+            </span>
+          </div>
           <div className="checkbox-group">
             {channels.map((channel) => (
               <label key={channel.channel_id} className="checkbox-label">
