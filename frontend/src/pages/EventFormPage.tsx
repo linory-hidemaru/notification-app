@@ -39,7 +39,7 @@ export default function EventFormPage() {
   const [weekday, setWeekday] = useState(0);
   const [intervalStartDate, setIntervalStartDate] = useState("");
   const [intervalMonths, setIntervalMonths] = useState(4);
-  const [notifyOffsetDays, setNotifyOffsetDays] = useState(0);
+  const [notifyOffsetDays, setNotifyOffsetDays] = useState<string>("0");
   const [slackMessage, setSlackMessage] = useState("");
   const [mentionType, setMentionType] = useState<MentionType>("NONE");
   const [mentionUserId, setMentionUserId] = useState("");
@@ -86,7 +86,7 @@ export default function EventFormPage() {
           setIntervalStartDate(String(config.start_date));
           setIntervalMonths(Number(config.interval_months));
         }
-        setNotifyOffsetDays(event.notify_offset_days);
+        setNotifyOffsetDays(String(event.notify_offset_days));
         setSlackMessage(event.slack_message || "");
         setMentionType(event.mention_type || "NONE");
         setMentionUserId(event.mention_user_id || "");
@@ -144,13 +144,22 @@ export default function EventFormPage() {
       setError("メンション先のユーザーIDを入力してください");
       return;
     }
+    if (!/^\d+$/.test(notifyOffsetDays.trim())) {
+      setError("事前通知日数は0以上の整数で入力してください");
+      return;
+    }
+    const notifyOffsetDaysValue = Number(notifyOffsetDays);
+    if (notifyOffsetDaysValue > 365) {
+      setError("事前通知日数は365以下で入力してください");
+      return;
+    }
 
     const input: EventInput = {
       title: title.trim(),
       category,
       recurrence_type: recurrenceType,
       recurrence_config: buildRecurrenceConfig(),
-      notify_offset_days: notifyOffsetDays,
+      notify_offset_days: notifyOffsetDaysValue,
       slack_message: slackMessage.trim() || undefined,
       mention_type: mentionType,
       mention_user_id: mentionType === "USER" ? mentionUserId.trim() : undefined,
@@ -312,7 +321,7 @@ export default function EventFormPage() {
             min={0}
             max={365}
             value={notifyOffsetDays}
-            onChange={(e) => setNotifyOffsetDays(Number(e.target.value))}
+            onChange={(e) => setNotifyOffsetDays(e.target.value)}
           />
         </label>
 
