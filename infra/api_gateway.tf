@@ -2,10 +2,15 @@ resource "aws_apigatewayv2_api" "http_api" {
   name          = "${var.project_name}-api"
   protocol_type = "HTTP"
 
-  cors_configuration {
-    allow_origins = ["*"]
-    allow_methods = ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
-    allow_headers = ["content-type"]
+  # Web UIはCloudFront経由（同一オリジン）でAPIを呼ぶためCORSは不要。
+  # 切り替え作業中（require_origin_secret=false）のみ、旧画面からの直接呼び出し用に有効にする。
+  dynamic "cors_configuration" {
+    for_each = var.require_origin_secret ? [] : [1]
+    content {
+      allow_origins = ["*"]
+      allow_methods = ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
+      allow_headers = ["content-type"]
+    }
   }
 }
 

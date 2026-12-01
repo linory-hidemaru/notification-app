@@ -6,7 +6,9 @@ import {
   SendLogRecord,
 } from "../types";
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000";
+// 本番はCloudFrontが同一オリジンの /api/* をAPIへ転送する（Basic認証もそこで適用される）
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? "http://localhost:3000" : "/api");
 
 interface ApiError {
   error: { code: string; message: string; details?: { field: string; message: string }[] };

@@ -1,5 +1,5 @@
 output "api_endpoint" {
-  description = "API GatewayのエンドポイントURL（フロントエンドのVITE_API_BASE_URLに設定する）"
+  description = "API GatewayのエンドポイントURL（CloudFrontのオリジン。直接アクセスは拒否される）"
   value       = aws_apigatewayv2_api.http_api.api_endpoint
 }
 

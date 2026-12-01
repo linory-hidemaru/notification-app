@@ -57,22 +57,32 @@ resource "aws_lambda_function" "api" {
   function_name    = "${var.project_name}-api"
   role             = aws_iam_role.lambda_exec.arn
   handler          = "dist/handlers/api.handler"
-  runtime          = "nodejs22.x"
+  runtime          = "nodejs24.x"
   filename         = local.lambda_zip_path
   source_code_hash = filebase64sha256(local.lambda_zip_path)
   timeout          = 15
   memory_size      = 256
 
   environment {
-    variables = local.lambda_env
+    variables = merge(
+      local.lambda_env,
+      var.require_origin_secret ? { ORIGIN_VERIFY_SECRET = random_password.origin_verify.result } : {}
+    )
   }
+}
+
+# CloudFront経由のリクエストであることを確認するための秘密値。
+# CloudFrontがAPIへのリクエストにヘッダーとして付与し、API Lambdaが照合する。
+resource "random_password" "origin_verify" {
+  length  = 48
+  special = false
 }
 
 resource "aws_lambda_function" "daily_notifier" {
   function_name    = "${var.project_name}-daily-notifier"
   role             = aws_iam_role.lambda_exec.arn
   handler          = "dist/handlers/dailyNotifier.handler"
-  runtime          = "nodejs22.x"
+  runtime          = "nodejs24.x"
   filename         = local.lambda_zip_path
   source_code_hash = filebase64sha256(local.lambda_zip_path)
   timeout          = 60

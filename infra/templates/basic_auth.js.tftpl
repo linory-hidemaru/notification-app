@@ -16,5 +16,14 @@ function handler(event) {
     };
   }
 
+  if (request.uri.indexOf("/api/") === 0) {
+    // APIへはパス先頭の /api を取り除き、Basic認証情報を渡さずに転送する
+    request.uri = request.uri.slice(4);
+    delete headers.authorization;
+  } else if (request.uri.split("/").pop().indexOf(".") === -1) {
+    // SPAの画面遷移用パス（拡張子なし）は index.html を返す
+    request.uri = "/index.html";
+  }
+
   return request;
 }
