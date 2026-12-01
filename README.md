@@ -41,12 +41,21 @@ Terraform適用後、フロントエンドのビルド成果物をS3へ同期す
 ```bash
 cd ../frontend
 npm install
-VITE_API_BASE_URL="$(terraform -chdir=../infra output -raw api_endpoint)" npm run build
+npm run build   # 本番ビルドのAPI接続先は /api（VITE_API_BASE_URLは設定しない）
 aws s3 sync dist/ "s3://$(terraform -chdir=../infra output -raw frontend_bucket_name)/" --delete
 aws cloudfront create-invalidation \
   --distribution-id "$(terraform -chdir=../infra output -raw cloudfront_distribution_id)" \
   --paths "/*"
 ```
+
+## 認証
+
+Web UIとAPIは、どちらもCloudFrontのURLからアクセスし、同じBasic認証で保護する。
+
+- APIは`https://<CloudFrontドメイン>/api/*`で公開する
+- CloudFrontはAPIへの転送時に秘密ヘッダー`x-origin-verify`を付与し、API Lambdaが照合する。API GatewayのURLへの直接アクセスは403になる
+- 秘密値はTerraformが生成する（stateに保存される）
+- ローカル開発では`ORIGIN_VERIFY_SECRET`が未設定のため、照合は行わない
 
 ## ディレクトリ構成
 

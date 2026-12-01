@@ -64,8 +64,18 @@ resource "aws_lambda_function" "api" {
   memory_size      = 256
 
   environment {
-    variables = local.lambda_env
+    variables = merge(
+      local.lambda_env,
+      var.require_origin_secret ? { ORIGIN_VERIFY_SECRET = random_password.origin_verify.result } : {}
+    )
   }
+}
+
+# CloudFront経由のリクエストであることを確認するための秘密値。
+# CloudFrontがAPIへのリクエストにヘッダーとして付与し、API Lambdaが照合する。
+resource "random_password" "origin_verify" {
+  length  = 48
+  special = false
 }
 
 resource "aws_lambda_function" "daily_notifier" {

@@ -2,10 +2,18 @@ import express, { NextFunction, Request, Response } from "express";
 import cors from "cors";
 import { eventsRouter } from "./routes/events";
 import { channelsRouter } from "./routes/channels";
+import { requireOriginSecret } from "./middleware/originSecret";
 
 export function createApp() {
   const app = express();
-  app.use(cors());
+  const originSecret = process.env.ORIGIN_VERIFY_SECRET;
+  if (originSecret) {
+    // 本番: CloudFront経由（同一オリジン）のリクエストのみ受け付けるため、CORSは許可しない
+    app.use(requireOriginSecret(originSecret));
+  } else {
+    // ローカル開発: フロントエンド(localhost:5173)から直接呼び出す
+    app.use(cors());
+  }
   app.use(express.json());
 
   app.get("/health", (_req, res) => res.json({ status: "ok" }));

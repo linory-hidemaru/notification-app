@@ -20,7 +20,7 @@ resource "aws_cloudfront_origin_access_control" "frontend" {
 resource "aws_cloudfront_function" "basic_auth" {
   name    = "${var.project_name}-basic-auth"
   runtime = "cloudfront-js-1.0"
-  comment = "Web UI向けの簡易Basic認証（認証情報はTerraform変数経由で埋め込み）"
+  comment = "Web UI/API向けの簡易Basic認証（認証情報はTerraform変数経由で埋め込み）"
   publish = true
   code = templatefile("${path.module}/templates/basic_auth.js.tftpl", {
     basic_auth_token = base64encode("${var.basic_auth_username}:${var.basic_auth_password}")
@@ -31,6 +31,15 @@ data "aws_cloudfront_cache_policy" "caching_optimized" {
   name = "Managed-CachingOptimized"
 }
 
+data "aws_cloudfront_cache_policy" "caching_disabled" {
+  name = "Managed-CachingDisabled"
+}
+
+# API GatewayはHostヘッダーが自身のドメインである必要があるため、Host以外を転送する
+data "aws_cloudfront_origin_request_policy" "all_viewer_except_host" {
+  name = "Managed-AllViewerExceptHostHeader"
+}
+
 resource "aws_cloudfront_distribution" "frontend" {
   enabled             = true
   default_root_object = "index.html"
@@ -39,6 +48,40 @@ resource "aws_cloudfront_distribution" "frontend" {
     domain_name              = aws_s3_bucket.frontend.bucket_regional_domain_name
     origin_id                = "s3-frontend"
     origin_access_control_id = aws_cloudfront_origin_access_control.frontend.id
+  }
+
+  origin {
+    domain_name = replace(aws_apigatewayv2_api.http_api.api_endpoint, "https://", "")
+    origin_id   = "api-gateway"
+
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+    }
+
+    # 閲覧者が同名のヘッダーを送っても、CloudFrontがこの値で上書きする
+    custom_header {
+      name  = "x-origin-verify"
+      value = random_password.origin_verify.result
+    }
+  }
+
+  # APIはキャッシュせず、Web UIと同じBasic認証をかけて転送する
+  ordered_cache_behavior {
+    path_pattern             = "/api/*"
+    allowed_methods          = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+    cached_methods           = ["GET", "HEAD"]
+    target_origin_id         = "api-gateway"
+    viewer_protocol_policy   = "https-only"
+    cache_policy_id          = data.aws_cloudfront_cache_policy.caching_disabled.id
+    origin_request_policy_id = data.aws_cloudfront_origin_request_policy.all_viewer_except_host.id
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.basic_auth.arn
+    }
   }
 
   default_cache_behavior {
@@ -52,14 +95,6 @@ resource "aws_cloudfront_distribution" "frontend" {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.basic_auth.arn
     }
-  }
-
-  # React RouterによるSPAのクライアントサイドルーティングのため、
-  # 404はindex.htmlにフォールバックさせる
-  custom_error_response {
-    error_code         = 404
-    response_code      = 200
-    response_page_path = "/index.html"
   }
 
   restrictions {

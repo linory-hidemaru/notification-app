@@ -10,6 +10,12 @@ variable "project_name" {
   default     = "notification-app"
 }
 
+variable "require_origin_secret" {
+  description = "trueの場合、CloudFrontを経由しないAPIへの直接アクセスを拒否する（falseは切り替え作業時のみ使用）"
+  type        = bool
+  default     = true
+}
+
 variable "basic_auth_username" {
   description = "Web UIのBasic認証ユーザー名"
   type        = string
