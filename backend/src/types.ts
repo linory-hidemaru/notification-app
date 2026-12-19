@@ -84,5 +84,6 @@ export interface SendLogRecord {
   channel_id: string;
   status: "SUCCESS" | "FAILURE";
   error_message?: string;
+  delivery_unknown?: boolean;
   created_at: string;
 }

@@ -10,19 +10,30 @@ export interface DailyNotifierSummary {
   success: number;
   failure: number;
   skipped: number;
-  /** 再実行で回復できる可能性がある内部エラー（送信前の失敗など）の件数 */
+  /** Lambdaをエラー終了させる内部エラー（送信前の失敗、判定できないレコード）の件数 */
   errors: number;
 }
 
 export async function runDailyNotifier(now: Date = new Date()): Promise<DailyNotifierSummary> {
   const today = getJstToday(now);
   const events = await eventsRepo.listEvents({ enabled: true });
-  const targets = events.filter((event) => shouldNotifyToday(event, today));
 
   let successCount = 0;
   let failureCount = 0;
   let skippedCount = 0;
   let errorCount = 0;
+
+  // 判定できない壊れたレコードがあっても、他のイベントは通知する
+  const targets = events.filter((event) => {
+    try {
+      return shouldNotifyToday(event, today);
+    } catch (err) {
+      failureCount++;
+      errorCount++;
+      console.error(`daily-notifier: cannot evaluate (${event.event_id})`, err);
+      return false;
+    }
+  });
 
   // 1件の例外でバッチ全体を止めない（詳細設計書 6.3）
   for (const event of targets) {
@@ -48,13 +59,14 @@ export async function runDailyNotifier(now: Date = new Date()): Promise<DailyNot
               errorMessage: (err instanceof Error ? err.message : String(err)).slice(0, 500),
             };
           }
-          sent = result.status === "SUCCESS";
+          sent = result.status === "SUCCESS" || !!result.deliveryUnknown;
           await logsRepo.writeSendLog({
             event_id: event.event_id,
             channel_id: channel.channel_id,
             sent_at: new Date().toISOString(),
             status: result.status,
             error_message: result.errorMessage,
+            delivery_unknown: result.deliveryUnknown,
           });
           result.status === "SUCCESS" ? successCount++ : failureCount++;
         } catch (err) {

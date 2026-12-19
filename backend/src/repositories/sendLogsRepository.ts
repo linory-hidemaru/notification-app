@@ -40,7 +40,7 @@ export async function hasSentToday(
   return logs.some(
     (l) =>
       l.channel_id === channelId &&
-      l.status === "SUCCESS" &&
+      (l.status === "SUCCESS" || l.delivery_unknown) &&
       getJstToday(new Date(l.sent_at)) === today
   );
 }

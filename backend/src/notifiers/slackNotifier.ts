@@ -2,6 +2,9 @@ import { ChannelRecord, EventRecord } from "../types";
 import { resolveMessage } from "../domain/defaultMessage";
 import { Notifier, SendResult } from "./types";
 
+// 応答しないWebhookでLambdaのタイムアウト(60秒)まで止まらないようにする
+const SEND_TIMEOUT_MS = 5000;
+
 async function postWithRetry(url: string, text: string, retries = 2): Promise<Response> {
   let lastError: unknown;
   for (let attempt = 0; attempt <= retries; attempt++) {
@@ -10,8 +13,11 @@ async function postWithRetry(url: string, text: string, retries = 2): Promise<Re
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text }),
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       });
     } catch (err) {
+      // タイムアウトはSlackに届いている可能性があるため、再送しない
+      if (err instanceof Error && err.name === "TimeoutError") throw err;
       lastError = err;
       if (attempt < retries) {
         await new Promise((resolve) => setTimeout(resolve, 500));
@@ -35,6 +41,13 @@ export class SlackNotifier implements Notifier {
       }
       return { status: "SUCCESS" };
     } catch (err) {
+      if (err instanceof Error && err.name === "TimeoutError") {
+        return {
+          status: "FAILURE",
+          errorMessage: "タイムアウトしました（Slackに届いている可能性があります）",
+          deliveryUnknown: true,
+        };
+      }
       return {
         status: "FAILURE",
         errorMessage: (err instanceof Error ? err.message : String(err)).slice(0, 500),
