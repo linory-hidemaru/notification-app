@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { createServer, Server } from "node:http";
 import { AddressInfo } from "node:net";
 import { DeleteTableCommand, DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { PutCommand, ScanCommand, DeleteCommand } from "@aws-sdk/lib-dynamodb";
+import { PutCommand, ScanCommand, DeleteCommand, GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 
 // 開発用のデータに触れないよう、実行ごとに専用のテーブルを使う
 const prefix = `test-${process.pid}-${Date.now()}`;
@@ -52,6 +52,7 @@ before(async () => {
 
 beforeEach(async () => {
   posted = [];
+  mock.restoreAll();
   const { Items = [] } = await db.ddb.send(new ScanCommand({ TableName: db.TABLES.EVENTS }));
   for (const { event_id } of Items) {
     await db.ddb.send(new DeleteCommand({ TableName: db.TABLES.EVENTS, Key: { event_id } }));
@@ -78,7 +79,7 @@ async function putChannel(channel_id: string, type = "SLACK") {
   );
 }
 
-async function putEvent(event_id: string, channel_ids: string[]) {
+async function putEvent(event_id: string, channel_ids: string[], overrides: object = {}) {
   await db.ddb.send(
     new PutCommand({
       TableName: db.TABLES.EVENTS,
@@ -93,6 +94,7 @@ async function putEvent(event_id: string, channel_ids: string[]) {
         slack_message: event_id,
         channel_ids,
         enabled: true,
+        ...overrides,
       },
     })
   );
@@ -139,4 +141,57 @@ test("通知先の取得に失敗するイベントがあっても、他のイ�
 
   assert.deepEqual(posted, ["E-good"]);
   assert.equal(summary.failure, 1);
+});
+
+const ONCE_TODAY = { recurrence_type: "ONCE", recurrence_config: { date: "2026-12-19" } };
+
+// SendLogsへの特定の操作だけを失敗させる（DynamoDBの一時的なエラーを再現）
+function failSendLogs(command: typeof PutCommand | typeof QueryCommand) {
+  const original = db.ddb.send.bind(db.ddb) as (c: any) => Promise<any>;
+  mock.method(db.ddb, "send", async (c: any) => {
+    if (c instanceof command && c.input.TableName === db.TABLES.SEND_LOGS) {
+      throw new Error("temporary DynamoDB error");
+    }
+    return original(c);
+  });
+}
+
+async function isEnabled(event_id: string) {
+  const { Item } = await db.ddb.send(
+    new GetCommand({ TableName: db.TABLES.EVENTS, Key: { event_id } })
+  );
+  return Item?.enabled;
+}
+
+test("送信を試みる前に失敗した単発イベントは、無効化しない", async () => {
+  await putChannel("N-ok");
+  await putEvent("E-once", ["N-ok"], ONCE_TODAY);
+  failSendLogs(QueryCommand);
+
+  await runDailyNotifier();
+
+  assert.deepEqual(posted, []);
+  assert.equal(await isEnabled("E-once"), true);
+});
+
+test("内部エラーがあれば、残りを送信した後でLambdaをエラー終了させる（再試行のため）", async () => {
+  await putChannel("N-ok");
+  await putEvent("E-bad", [""]);
+  await putEvent("E-good", ["N-ok"]);
+  const { handler } = await import("../src/handlers/dailyNotifier");
+
+  await assert.rejects(handler(), /1 internal error/);
+  assert.deepEqual(posted, ["E-good"]);
+});
+
+test("送信後のログ書き込みに失敗した場合は、二重送信を避けるためエラー終了させない", async () => {
+  await putChannel("N-ok");
+  await putEvent("E-once", ["N-ok"], ONCE_TODAY);
+  failSendLogs(PutCommand);
+  const { handler } = await import("../src/handlers/dailyNotifier");
+
+  await handler();
+
+  assert.deepEqual(posted, ["E-once"]);
+  assert.equal(await isEnabled("E-once"), false);
 });
