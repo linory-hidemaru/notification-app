@@ -57,6 +57,10 @@ beforeEach(async () => {
   for (const { event_id } of Items) {
     await db.ddb.send(new DeleteCommand({ TableName: db.TABLES.EVENTS, Key: { event_id } }));
   }
+  const logs = await db.ddb.send(new ScanCommand({ TableName: db.TABLES.SEND_LOGS }));
+  for (const { log_id } of logs.Items ?? []) {
+    await db.ddb.send(new DeleteCommand({ TableName: db.TABLES.SEND_LOGS, Key: { log_id } }));
+  }
   mock.timers.reset();
   mock.timers.enable({ apis: ["Date"], now: SCHEDULED_RUN });
 });
