@@ -234,3 +234,23 @@ test("判定できない壊れたイベントがあっても、他のイベン�
   assert.equal(summary.failure, 2);
   assert.equal(summary.errors, 2);
 });
+
+test("タイムアウトした通知は、再実行しても送り直さない", { timeout: 20000 }, async () => {
+  let requests = 0;
+  const hanging = createServer(() => requests++);
+  await new Promise<void>((resolve) => hanging.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${(hanging.address() as AddressInfo).port}/`;
+  try {
+    await putChannel("N-slow", "SLACK", url);
+    await putEvent("E-slow", ["N-slow"]);
+
+    await runDailyNotifier();
+    const second = await runDailyNotifier();
+
+    assert.equal(requests, 1);
+    assert.equal(second.skipped, 1);
+  } finally {
+    hanging.closeAllConnections();
+    hanging.close();
+  }
+});

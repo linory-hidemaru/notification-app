@@ -10,7 +10,7 @@ export interface DailyNotifierSummary {
   success: number;
   failure: number;
   skipped: number;
-  /** 再実行で回復できる可能性がある内部エラー（送信前の失敗など）の件数 */
+  /** Lambdaをエラー終了させる内部エラー（送信前の失敗、判定できないレコード）の件数 */
   errors: number;
 }
 
@@ -59,13 +59,14 @@ export async function runDailyNotifier(now: Date = new Date()): Promise<DailyNot
               errorMessage: (err instanceof Error ? err.message : String(err)).slice(0, 500),
             };
           }
-          sent = result.status === "SUCCESS";
+          sent = result.status === "SUCCESS" || !!result.deliveryUnknown;
           await logsRepo.writeSendLog({
             event_id: event.event_id,
             channel_id: channel.channel_id,
             sent_at: new Date().toISOString(),
             status: result.status,
             error_message: result.errorMessage,
+            delivery_unknown: result.deliveryUnknown,
           });
           result.status === "SUCCESS" ? successCount++ : failureCount++;
         } catch (err) {

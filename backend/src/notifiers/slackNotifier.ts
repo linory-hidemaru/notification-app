@@ -41,6 +41,13 @@ export class SlackNotifier implements Notifier {
       }
       return { status: "SUCCESS" };
     } catch (err) {
+      if (err instanceof Error && err.name === "TimeoutError") {
+        return {
+          status: "FAILURE",
+          errorMessage: "タイムアウトしました（Slackに届いている可能性があります）",
+          deliveryUnknown: true,
+        };
+      }
       return {
         status: "FAILURE",
         errorMessage: (err instanceof Error ? err.message : String(err)).slice(0, 500),
