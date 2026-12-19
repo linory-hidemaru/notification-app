@@ -17,12 +17,23 @@ export interface DailyNotifierSummary {
 export async function runDailyNotifier(now: Date = new Date()): Promise<DailyNotifierSummary> {
   const today = getJstToday(now);
   const events = await eventsRepo.listEvents({ enabled: true });
-  const targets = events.filter((event) => shouldNotifyToday(event, today));
 
   let successCount = 0;
   let failureCount = 0;
   let skippedCount = 0;
   let errorCount = 0;
+
+  // 判定できない壊れたレコードがあっても、他のイベントは通知する
+  const targets = events.filter((event) => {
+    try {
+      return shouldNotifyToday(event, today);
+    } catch (err) {
+      failureCount++;
+      errorCount++;
+      console.error(`daily-notifier: cannot evaluate (${event.event_id})`, err);
+      return false;
+    }
+  });
 
   // 1件の例外でバッチ全体を止めない（詳細設計書 6.3）
   for (const event of targets) {

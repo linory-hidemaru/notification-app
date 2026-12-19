@@ -74,11 +74,11 @@ after(async () => {
   }
 });
 
-async function putChannel(channel_id: string, type = "SLACK") {
+async function putChannel(channel_id: string, type = "SLACK", url = slackUrl) {
   await db.ddb.send(
     new PutCommand({
       TableName: db.TABLES.CHANNELS,
-      Item: { channel_id, type, name: channel_id, enabled: true, config: { webhook_url: slackUrl } },
+      Item: { channel_id, type, name: channel_id, enabled: true, config: { webhook_url: url } },
     })
   );
 }
@@ -198,4 +198,39 @@ test("送信後のログ書き込みに失敗した場合は、二重送信を�
 
   assert.deepEqual(posted, ["E-once"]);
   assert.equal(await isEnabled("E-once"), false);
+});
+
+test("応答しない通知先はタイムアウトにして再送せず、残りを送信する", { timeout: 20000 }, async () => {
+  let requests = 0;
+  const hanging = createServer(() => requests++); // 応答を返さない
+  await new Promise<void>((resolve) => hanging.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${(hanging.address() as AddressInfo).port}/`;
+  try {
+    await putChannel("N-ok");
+    await putChannel("N-slow", "SLACK", url);
+    await putEvent("E-slow", ["N-slow", "N-ok"]);
+
+    const summary = await runDailyNotifier();
+
+    // 届いている可能性があるので、タイムアウトは再送しない
+    assert.equal(requests, 1);
+    assert.deepEqual(posted, ["E-slow"]);
+    assert.equal(summary.failure, 1);
+  } finally {
+    hanging.closeAllConnections();
+    hanging.close();
+  }
+});
+
+test("判定できない壊れたイベントがあっても、他のイベントを送信する", async () => {
+  await putChannel("N-ok");
+  await putEvent("E-unknown", ["N-ok"], { recurrence_type: "DAILY" });
+  await putEvent("E-noconfig", ["N-ok"], { recurrence_config: null });
+  await putEvent("E-good", ["N-ok"]);
+
+  const summary = await runDailyNotifier();
+
+  assert.deepEqual(posted, ["E-good"]);
+  assert.equal(summary.failure, 2);
+  assert.equal(summary.errors, 2);
 });
