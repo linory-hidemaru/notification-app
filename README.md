@@ -20,6 +20,15 @@ docker compose up --build
 docker compose run --rm backend npm run notify:local
 ```
 
+テスト（DynamoDB Localが必要。専用のテーブルを作って、終了時に削除する）:
+
+```bash
+docker compose up -d dynamodb-local
+cd backend
+npm install
+npm test
+```
+
 ## 本番デプロイ（AWS / Terraform）
 
 ```bash

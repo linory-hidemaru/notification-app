@@ -1,6 +1,7 @@
 import { ulid } from "ulid";
 import { PutCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb, TABLES } from "./dynamoClient";
+import { getJstToday } from "../domain/recurrence";
 import { SendLogRecord } from "../types";
 
 export async function writeSendLog(
@@ -35,7 +36,11 @@ export async function hasSentToday(
   today: string
 ): Promise<boolean> {
   const logs = await getLogsByEvent(eventId, 100);
+  // sent_atはUTC、todayはJSTの暦日なので、JSTの日付に変換して比較する
   return logs.some(
-    (l) => l.channel_id === channelId && l.status === "SUCCESS" && l.sent_at.startsWith(today)
+    (l) =>
+      l.channel_id === channelId &&
+      l.status === "SUCCESS" &&
+      getJstToday(new Date(l.sent_at)) === today
   );
 }

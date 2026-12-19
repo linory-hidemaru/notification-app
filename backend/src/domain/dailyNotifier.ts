@@ -2,7 +2,7 @@ import { getJstToday, shouldNotifyToday } from "./recurrence";
 import * as eventsRepo from "../repositories/eventsRepository";
 import * as channelsRepo from "../repositories/channelsRepository";
 import * as logsRepo from "../repositories/sendLogsRepository";
-import { getNotifier } from "../notifiers";
+import { getNotifier, SendResult } from "../notifiers";
 
 export interface DailyNotifierSummary {
   date: string;
@@ -21,30 +21,49 @@ export async function runDailyNotifier(now: Date = new Date()): Promise<DailyNot
   let failureCount = 0;
   let skippedCount = 0;
 
+  // 1件の例外でバッチ全体を止めない（詳細設計書 6.3）
   for (const event of targets) {
-    const channels = await channelsRepo.getChannelsByIds(event.channel_ids);
-    for (const channel of channels.filter((c) => c.enabled)) {
-      const alreadySent = await logsRepo.hasSentToday(event.event_id, channel.channel_id, today);
-      if (alreadySent) {
-        skippedCount++;
-        continue;
+    try {
+      const channels = await channelsRepo.getChannelsByIds(event.channel_ids);
+      for (const channel of channels.filter((c) => c.enabled)) {
+        try {
+          const alreadySent = await logsRepo.hasSentToday(event.event_id, channel.channel_id, today);
+          if (alreadySent) {
+            skippedCount++;
+            continue;
+          }
+
+          let result: SendResult;
+          try {
+            result = await getNotifier(channel).send(channel, event);
+          } catch (err) {
+            console.error(`daily-notifier: send failed (${event.event_id}/${channel.channel_id})`, err);
+            result = {
+              status: "FAILURE",
+              errorMessage: (err instanceof Error ? err.message : String(err)).slice(0, 500),
+            };
+          }
+          await logsRepo.writeSendLog({
+            event_id: event.event_id,
+            channel_id: channel.channel_id,
+            sent_at: new Date().toISOString(),
+            status: result.status,
+            error_message: result.errorMessage,
+          });
+          result.status === "SUCCESS" ? successCount++ : failureCount++;
+        } catch (err) {
+          failureCount++;
+          console.error(`daily-notifier: error (${event.event_id}/${channel.channel_id})`, err);
+        }
       }
 
-      const notifier = getNotifier(channel);
-      const result = await notifier.send(channel, event);
-      await logsRepo.writeSendLog({
-        event_id: event.event_id,
-        channel_id: channel.channel_id,
-        sent_at: new Date().toISOString(),
-        status: result.status,
-        error_message: result.errorMessage,
-      });
-      result.status === "SUCCESS" ? successCount++ : failureCount++;
-    }
-
-    if (event.recurrence_type === "ONCE") {
-      const { event_id, user_id, created_at, updated_at, ...rest } = event;
-      await eventsRepo.updateEvent(event_id, { ...rest, enabled: false });
+      if (event.recurrence_type === "ONCE") {
+        const { event_id, user_id, created_at, updated_at, ...rest } = event;
+        await eventsRepo.updateEvent(event_id, { ...rest, enabled: false });
+      }
+    } catch (err) {
+      failureCount++;
+      console.error(`daily-notifier: error (${event.event_id})`, err);
     }
   }
 
