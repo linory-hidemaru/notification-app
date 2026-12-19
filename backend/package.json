@@ -12,7 +12,8 @@
     "build": "tsc -p tsconfig.json",
     "package": "npm run build && npm prune --omit=dev && rm -f dist-lambda.zip && zip -r dist-lambda.zip dist node_modules package.json",
     "start": "node dist/cli/server.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test test/*.test.ts"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.600.0",

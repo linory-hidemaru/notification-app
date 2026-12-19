@@ -2,7 +2,7 @@ import { getJstToday, shouldNotifyToday } from "./recurrence";
 import * as eventsRepo from "../repositories/eventsRepository";
 import * as channelsRepo from "../repositories/channelsRepository";
 import * as logsRepo from "../repositories/sendLogsRepository";
-import { getNotifier } from "../notifiers";
+import { getNotifier, SendResult } from "../notifiers";
 
 export interface DailyNotifierSummary {
   date: string;
@@ -10,6 +10,8 @@ export interface DailyNotifierSummary {
   success: number;
   failure: number;
   skipped: number;
+  /** 再実行で回復できる可能性がある内部エラー（送信前の失敗など）の件数 */
+  errors: number;
 }
 
 export async function runDailyNotifier(now: Date = new Date()): Promise<DailyNotifierSummary> {
@@ -20,31 +22,66 @@ export async function runDailyNotifier(now: Date = new Date()): Promise<DailyNot
   let successCount = 0;
   let failureCount = 0;
   let skippedCount = 0;
+  let errorCount = 0;
 
+  // 1件の例外でバッチ全体を止めない（詳細設計書 6.3）
   for (const event of targets) {
-    const channels = await channelsRepo.getChannelsByIds(event.channel_ids);
-    for (const channel of channels.filter((c) => c.enabled)) {
-      const alreadySent = await logsRepo.hasSentToday(event.event_id, channel.channel_id, today);
-      if (alreadySent) {
-        skippedCount++;
-        continue;
+    let unattempted = false;
+    try {
+      const channels = await channelsRepo.getChannelsByIds(event.channel_ids);
+      for (const channel of channels.filter((c) => c.enabled)) {
+        let sent = false;
+        try {
+          const alreadySent = await logsRepo.hasSentToday(event.event_id, channel.channel_id, today);
+          if (alreadySent) {
+            skippedCount++;
+            continue;
+          }
+
+          let result: SendResult;
+          try {
+            result = await getNotifier(channel).send(channel, event);
+          } catch (err) {
+            console.error(`daily-notifier: send failed (${event.event_id}/${channel.channel_id})`, err);
+            result = {
+              status: "FAILURE",
+              errorMessage: (err instanceof Error ? err.message : String(err)).slice(0, 500),
+            };
+          }
+          sent = result.status === "SUCCESS";
+          await logsRepo.writeSendLog({
+            event_id: event.event_id,
+            channel_id: channel.channel_id,
+            sent_at: new Date().toISOString(),
+            status: result.status,
+            error_message: result.errorMessage,
+          });
+          result.status === "SUCCESS" ? successCount++ : failureCount++;
+        } catch (err) {
+          failureCount++;
+          if (sent) {
+            // 再実行すると二重送信になるため、再試行の対象(errors)には含めない
+            console.error(
+              `daily-notifier: sent but not logged (${event.event_id}/${channel.channel_id})`,
+              err
+            );
+          } else {
+            errorCount++;
+            unattempted = true;
+            console.error(`daily-notifier: error (${event.event_id}/${channel.channel_id})`, err);
+          }
+        }
       }
 
-      const notifier = getNotifier(channel);
-      const result = await notifier.send(channel, event);
-      await logsRepo.writeSendLog({
-        event_id: event.event_id,
-        channel_id: channel.channel_id,
-        sent_at: new Date().toISOString(),
-        status: result.status,
-        error_message: result.errorMessage,
-      });
-      result.status === "SUCCESS" ? successCount++ : failureCount++;
-    }
-
-    if (event.recurrence_type === "ONCE") {
-      const { event_id, user_id, created_at, updated_at, ...rest } = event;
-      await eventsRepo.updateEvent(event_id, { ...rest, enabled: false });
+      // 送信を試みていないチャンネルがある単発イベントは、再実行できるよう有効のまま残す
+      if (event.recurrence_type === "ONCE" && !unattempted) {
+        const { event_id, user_id, created_at, updated_at, ...rest } = event;
+        await eventsRepo.updateEvent(event_id, { ...rest, enabled: false });
+      }
+    } catch (err) {
+      failureCount++;
+      errorCount++;
+      console.error(`daily-notifier: error (${event.event_id})`, err);
     }
   }
 
@@ -54,6 +91,7 @@ export async function runDailyNotifier(now: Date = new Date()): Promise<DailyNot
     success: successCount,
     failure: failureCount,
     skipped: skippedCount,
+    errors: errorCount,
   };
   console.log(`daily-notifier: ${JSON.stringify(summary)}`);
   return summary;
